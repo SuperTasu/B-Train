@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>寝屋川市駅 発車案内板 (次々発対応)</title>
+<style>
+  body {
+    background-color: #222;
+    color: #fff;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    padding: 20px;
+    margin: 0;
+  }
+  .container {
+    max-width: 650px;
+    margin: 0 auto;
+  }
+  
+  /* 操作パネルのデザイン */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 20px;
+    background: #111;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #444;
+    align-items: center;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+  }
+  .control-group label {
+    margin-right: 10px;
+    color: #ccc;
+    font-weight: bold;
+    font-size: 0.9em;
+  }
+  select, input[type="datetime-local"] {
+    padding: 8px 10px;
+    background: #222;
+    color: #fff;
+    border: 1px solid #555;
+    border-radius: 4px;
+    font-size: 1em;
+    cursor: pointer;
+  }
+  select:focus, input[type="datetime-local"]:focus {
+    outline: none;
+    border-color: #00bfff;
+  }
+  button {
+    padding: 8px 12px;
+    background-color: #444;
+    color: #fff;
+    border: 1px solid #666;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+  }
+  button:hover { background-color: #555; }
+  
+  /* ダイヤバッジ (平日/土休の表示) */
+  .day-badge {
+    font-weight: bold;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 0.9em;
+    margin-left: auto;
+  }
+  .weekday-badge { border: 1px solid #00bfff; color: #00bfff; }
+  .holiday-badge { border: 1px solid #ff4500; color: #ff4500; }
+
+  /* 案内板のデザイン */
+  .board {
+    background-color: #000;
+    border: 4px solid #555;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+  }
+  .time-header {
+    text-align: right;
+    font-size: 1.2em;
+    color: #0f0;
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    border-bottom: 2px dashed #444;
+    padding: 15px 0;
+  }
+  .row:last-child {
+    border-bottom: none;
+  }
+  .order {
+    width: 70px;
+    font-size: 1.2em;
+    color: #ccc;
+  }
+  .train-type {
+    padding: 4px 10px;
+    border-radius: 3px;
+    font-weight: bold;
+    text-align: center;
+    width: 90px;
+    margin-right: 20px;
+    font-size: 1.1em;
+  }
+  .departure-time {
+    font-size: 1.8em;
+    font-weight: bold;
+    color: #ffa500;
+    margin-right: 20px;
+    width: 80px;
+  }
+  .destination {
+    font-size: 1.2em;
+  }
+
+  /* 種別カラー (京阪電車の案内に準拠) */
+  .type-ltd { background-color: #000; color: #ff0000; border: 2px solid #ff0000; } /* 特急 */
+  .type-liner { background-color: #000; color: #fff; border: 2px solid #fff; } /* ライナー */
+  .type-com-exp { background-color: #8a2be2; color: #fff; border: 2px solid #8a2be2; } /* 通勤快急 */
+  .type-rapid-exp { background-color: #000; color: #da70d6; border: 2px solid #da70d6; } /* 快速急行 */
+  .type-exp { background-color: #000; color: #ff8c00; border: 2px solid #ff8c00; } /* 急行 */
+  .type-sub-exp { background-color: #000; color: #00bfff; border: 2px solid #00bfff; } /* 準急 */
+  .type-semi-exp { background-color: #000; color: #32cd32; border: 2px solid #32cd32; } /* 区間急行 */
+  .type-local { background-color: #000; color: #fff; border-bottom: 2px solid #fff; } /* 普通 */
+  .type-end { background-color: #333; color: #aaa; border: 2px solid #333; } /* 終了用 */
+</style>
+</head>
+<body>
+
+<div class="container">
+  
+  <!-- 操作パネル -->
+  <div class="controls">
+    <div class="control-group">
+      <label for="dir-select">方面：</label>
+      <select id="dir-select" onchange="updateBoard()">
+        <option value="yodo">淀屋橋・中之島 方面</option>
+        <option value="dema">出町柳 方面</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label for="custom-datetime">日時設定：</label>
+      <input type="datetime-local" id="custom-datetime" onchange="onManualTimeChange()">
+      <button onclick="setModeAuto()">現在時刻に戻す</button>
+    </div>
+    <div id="day-badge" class="day-badge weekday-badge">平日ダイヤ</div>
+  </div>
+
+  <!-- 先発・次発・次々発 案内板 -->
+  <div class="board">
+    <div class="time-header" id="current-time">現在時刻: --:--</div>
+    
+    <div class="row">
+      <div class="order">先発</div>
+      <div id="type-0" class="train-type">--</div>
+      <div id="time-0" class="departure-time">--:--</div>
+      <div id="dest-0" class="destination">----</div>
+    </div>
+
+    <div class="row">
+      <div class="order">次発</div>
+      <div id="type-1" class="train-type">--</div>
+      <div id="time-1" class="departure-time">--:--</div>
+      <div id="dest-1" class="destination">----</div>
+    </div>
+
+    <div class="row">
+      <div class="order">次々発</div>
+      <div id="type-2" class="train-type">--</div>
+      <div id="time-2" class="departure-time">--:--</div>
+      <div id="dest-2" class="destination">----</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // 1. 全時刻表データ (時間単位でまとめた新方式)
+  // フォーマット: 「分(2桁) + 種別(1文字) + [行き先(省略時は方面の終点)]」
+  const timetableData = {
+    yodo_weekday: {
+      5:["17準", "30準", "41急", "44区", "57準"],
+      6:["07準", "21準", "29準", "37区", "40急", "43普", "49準", "53準"],
+      7:["01準", "04ラ", "06準", "11準", "13区", "16ラ", "18急", "24通中", "26準", "28普", "31通中", "35準", "37区", "40通中", "45準", "47区", "50通中", "52普", "55通中", "59準"],
+      8:["02準", "05ラ", "07通中", "11準", "14普", "16通中", "21準中", "26準", "31準", "34区", "36ラ", "42準", "45快中", "51準", "56快中"],
+      9:["01準", "04普中", "06快", "12準", "17準", "26準", "31快中", "34区", "41準", "48快中", "51普", "58準中"],
+      10:["07快", "09区", "21準", "33準", "45準", "57準"],
+      11:["09準", "21準", "33準", "45準", "57準"],
+      12:["09準", "21準", "33準", "45準", "57準"],
+      13:["09準", "21準", "33準", "45準", "57準"],
+      14:["09準", "21準", "33準", "45準", "57準"],
+      15:["09準", "22準", "34準", "46準", "58準"],
+      16:["09準", "21準", "32準", "43準", "52準", "57快", "59普中"],
+      17:["04準", "09快", "11普中", "15準", "19快", "22準", "30準", "34快", "41準", "45準中", "53準", "56準"],
+      18:["05準", "10快", "12普中", "19快", "21準中", "25準", "33準", "41準", "45快", "48普中", "54準", "58普中"],
+      19:["04準", "10快", "12普中", "17準", "22普", "29急", "33準中", "43準", "54準"],
+      20:["07快", "09普中", "18準", "30準", "42準", "54準"],
+      21:["06準", "18準", "30準", "42準", "55準"],
+      22:["09準", "22準", "35準", "50準"],
+      23:["07準", "22準", "37快", "40普中", "55快", "57普守"]
+    },
+    yodo_holiday: {
+      5:["17準", "30準", "41急", "57準"],
+      6:["07準", "20準", "30準", "41急", "44普中", "52準"],
+      7:["03特", "05普", "14準", "26準", "36普中", "39快中", "42準", "45普中", "51準", "55準"],
+      8:["03準", "07準", "16準", "21快中", "23普", "28準", "32快中", "34普中", "41準", "44区", "53準"],
+      9:["06準", "18準", "28準", "33快", "36普中", "44準", "56準", "59普中"],
+      10:["07準", "19準", "22区中", "34快", "36普中", "44準", "56準"],
+      11:["00普中", "09準", "20準", "32準", "36普中", "45準", "57準"],
+      12:["09準", "21準", "33準", "45準", "57準"],
+      13:["09準", "21準", "33準", "45準", "57準"],
+      14:["09準", "21準", "33準", "45準", "57準"],
+      15:["09準", "21準", "33準", "45準", "56準"],
+      16:["08準", "19準", "32急", "34普中", "44準", "55準"],
+      17:["09急", "11普中", "22準", "35急", "37普", "44準", "56準"],
+      18:["10準", "22準", "33準", "47準", "58準"],
+      19:["09準", "21準", "33準", "45準", "57準"],
+      20:["08準", "20準", "33準", "46準"],
+      21:["00準", "14準", "29準", "44準", "59準"],
+      22:["14準", "30準", "46準"],
+      23:["07準", "22準", "40普中", "55快", "57普守"]
+    },
+    dema_weekday: {
+      5:["01普", "20普", "32普", "37急", "52普"],
+      6:["02普樟", "06急", "11普", "17準", "25普", "28急", "37普", "41快", "48準", "56普", "59区樟"],
+      7:["01快", "03準", "10普枚", "13準", "20普樟", "22準", "27準", "31普樟", "33快", "37区樟", "41準", "44準枚", "48快樟", "52準", "59準"],
+      8:["02快樟", "04準", "10準", "12普樟", "20準", "26快", "28区枚", "32準", "34快枚", "43準香", "45快樟", "55準枚", "58快樟"],
+      9:["01普", "11準", "14準", "22快", "25普樟", "31快樟", "34区枚", "36準", "46準", "56準", "58快樟"],
+      10:["09準", "11快", "22準", "33準", "45準", "57準"],
+      11:["09準", "21準", "33準", "45準", "57準"],
+      12:["09準", "21準", "33準", "45準", "57準"],
+      13:["09準", "21準", "33準", "45準", "57準"],
+      14:["09準", "21準", "33準", "45準", "57準"],
+      15:["09準", "21準", "33準", "45準", "57準"],
+      16:["10準", "18普枚", "22準", "34準", "46準", "58準"],
+      17:["10準", "23区枚", "26準", "34準", "37普樟", "44準枚", "47準", "56区枚", "58準"],
+      18:["00快樟", "07急樟", "09区樟", "13準", "21区枚", "24準", "27快", "33準", "37準枚", "39快", "47準枚", "50準", "59準"],
+      19:["01快樟", "06普枚", "09快樟", "13準", "20普枚", "23準", "26快樟", "34準", "36快樟", "47準", "49快", "59準"],
+      20:["02快樟", "11準", "16区枚", "27準", "36準", "38快樟", "49準"],
+      21:["00準", "12準", "24準", "36準", "48準"],
+      22:["00準", "12準", "24準", "38準", "52準"],
+      23:["00普", "02快", "19準", "35準淀", "42普三", "44急枚", "56準枚"],
+      24: ["04準淀", "14普枚", "17快樟"]
+    },
+    dema_holiday: {
+      5:["01普", "20普", "32普", "36急", "50普"],
+      6:["02普", "06急", "15普", "24準", "39準", "54準"],
+      7:["09準", "18普", "20快枚", "34準", "41普樟", "44急", "57準"],
+      8:["10準", "20普", "22快枚", "34準", "43普淀", "45急三", "55普枚", "57快"],
+      9:["10準", "20普三", "22急", "34準", "42普", "45急", "57準三"],
+      10:["06普", "08急淀", "20普三", "22急", "34準", "43普", "45急", "58準"],
+      11:["10準", "23準", "34準", "45準", "57準"],
+      12:["09準", "21準", "33準", "45準", "57準"],
+      13:["09準", "21準", "33準", "45準", "57準"],
+      14:["09準", "21準", "33準", "45準", "57準"],
+      15:["09準", "21準", "33準", "45準", "57準"],
+      16:["09準", "21準", "33準", "45準", "57準"],
+      17:["05普樟", "09準", "19区樟", "22快", "31普樟", "35準", "46準", "51準枚", "56普", "58快樟"],
+      18:["10準", "21準", "33準", "43区樟", "45快樟", "59準"],
+      19:["10準", "19区樟", "21快樟", "34準", "45準", "58準"],
+      20:["11準", "19区樟", "25準", "36快", "40準", "52区樟", "55準"],
+      21:["07区樟", "10準", "25準", "40準", "55準"],
+      22:["10準", "25準", "40準", "54準"],
+      23:["00普", "03快枚", "19準淀", "32準三", "43準淀", "56準枚"],
+      24: ["04準淀", "15普枚", "17快樟"]
+    }
+  };
+
+  // 種別・行き先の変換辞書
+  const typeMap = {
+    "特": { name: "特急", class: "type-ltd" },
+    "通": { name: "通勤快急", class: "type-com-exp" },
+    "快": { name: "快速急行", class: "type-rapid-exp" },
+    "急": { name: "急行", class: "type-exp" },
+    "準": { name: "準急", class: "type-sub-exp" },
+    "区": { name: "区間急行", class: "type-semi-exp" },
+    "普": { name: "普通", class: "type-local" },
+    "ラ": { name: "ライナー", class: "type-liner" }
+  };
+  const destMap = {
+    "中": "中之島", "守": "守口市", "淀": "淀", 
+    "三": "三条", "枚": "枚方市", "樟": "樟葉", "香": "香里園"
+  };
+
+  let isAutoMode = true;
+
+  // 2. 指定されたデータの配列化 (時間と分を1日の絶対分数に変換してソートしやすくする)
+  function buildFlatTimetable(dataObj, defaultDest) {
+    let list =[];
+    for (let hourStr in dataObj) {
+      let hour = parseInt(hourStr);
+      dataObj[hourStr].forEach(item => {
+        let minStr = item.slice(0, 2);
+        let typeKey = item.slice(2, 3);
+        let destKey = item.slice(3);
+        
+        let min = parseInt(minStr);
+        let absMinutes = hour * 60 + min; // 0時起点での総分数
+        
+        // 24時以降は00:xxに直して画面表示する
+        let displayH = hour >= 24 ? hour - 24 : hour;
+        let displayTime = String(displayH).padStart(2, '0') + ":" + minStr;
+        
+        let typeInfo = typeMap[typeKey] || { name: "不明", class: "" };
+        let destName = destMap[destKey] ? destMap[destKey] : (destKey ? destKey : defaultDest);
+
+        list.push({ absMinutes, displayTime, type: typeInfo.name, class: typeInfo.class, dest: destName });
+      });
+    }
+    // 時間順に並び替え
+    list.sort((a, b) => a.absMinutes - b.absMinutes);
+    return list;
+  }
+
+  // 3. 自動更新モードへ復帰する
+  function setModeAuto() {
+    isAutoMode = true;
+    updateBoard();
+  }
+
+  // 4. カレンダーから日時を手動変更したとき
+  function onManualTimeChange() {
+    isAutoMode = false;
+    updateBoard();
+  }
+
+  // 5. ボード全体の更新処理
+  function updateBoard() {
+    const inputElem = document.getElementById('custom-datetime');
+    let targetDate;
+
+    if (isAutoMode) {
+      targetDate = new Date();
+      // 入力フォームの表示も現在時刻に合わせる (ローカルタイムゾーン用調整)
+      const localIso = new Date(targetDate.getTime() - targetDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      inputElem.value = localIso;
+    } else {
+      targetDate = new Date(inputElem.value);
+      if (isNaN(targetDate)) targetDate = new Date(); // 未入力時などのフェールセーフ
+    }
+
+    // 時・分・曜日を取得
+    let h = targetDate.getHours();
+    let m = targetDate.getMinutes();
+    let dayOfWeek = targetDate.getDay();
+
+    // 深夜0〜3時は、論理上「前日の24〜27時」として扱う
+    let logicalH = h;
+    if (h < 4) {
+      logicalH += 24;
+      // 曜日判定も前日に戻して判定する
+      let prevDate = new Date(targetDate);
+      prevDate.setDate(prevDate.getDate() - 1);
+      dayOfWeek = prevDate.getDay();
+    }
+
+    // 曜日の自動判定 (土曜=6, 日曜=0 を土休日扱い)
+    let isHoliday = (dayOfWeek === 0 || dayOfWeek === 6);
+    let dayType = isHoliday ? "holiday" : "weekday";
+    
+    // バッジの表示更新
+    const badge = document.getElementById('day-badge');
+    badge.innerText = isHoliday ? "土曜・休日ダイヤ" : "平日ダイヤ";
+    badge.className = isHoliday ? "day-badge holiday-badge" : "day-badge weekday-badge";
+
+    // 画面右上へ現在時刻の表示
+    document.getElementById('current-time').innerText = 
+      "選択時刻: " + String(h).padStart(2, '0') + ":" + String(m).padStart(2, '0');
+
+    // データの抽出
+    let dir = document.getElementById('dir-select').value;
+    let dataKey = dir + "_" + dayType;
+    let defaultDest = (dir === "yodo") ? "淀屋橋" : "出町柳";
+    let flatList = buildFlatTimetable(timetableData[dataKey], defaultDest);
+
+    // 選択時刻以降の電車を絞り込み
+    let targetMinutes = logicalH * 60 + m;
+    let upcoming = flatList.filter(train => train.absMinutes >= targetMinutes);
+
+    // 案内板の行を描画 (0=先発, 1=次発, 2=次々発)
+    for (let i = 0; i < 3; i++) {
+      let typeElem = document.getElementById('type-' + i);
+      let timeElem = document.getElementById('time-' + i);
+      let destElem = document.getElementById('dest-' + i);
+
+      if (upcoming[i]) {
+        typeElem.innerText = upcoming[i].type;
+        typeElem.className = "train-type " + upcoming[i].class;
+        timeElem.innerText = upcoming[i].displayTime;
+        destElem.innerText = upcoming[i].dest + "行";
+      } else {
+        // 終電を過ぎた場合
+        typeElem.innerText = i === 0 ? "終了" : "--";
+        typeElem.className = i === 0 ? "train-type type-end" : "train-type";
+        timeElem.innerText = "--:--";
+        destElem.innerText = i === 0 ? "本日の運行は終了しました" : "";
+      }
+    }
+  }
+
+  // 初期化実行
+  document.addEventListener("DOMContentLoaded", () => {
+    updateBoard();
+    // 1分ごとに表示を自動更新
+    setInterval(() => {
+      // マニュアルモードで過去の時間を眺めている時は自動で時刻を進めない
+      if (isAutoMode) {
+        updateBoard();
+      }
+    }, 60000);
+  });
+</script>
+
+</body>
+</html>
